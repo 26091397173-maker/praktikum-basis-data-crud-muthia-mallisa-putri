@@ -1,88 +1,246 @@
-"""Aplikasi CRUD perpustakaan - versi Flask."""
 import os
 from datetime import date
-from flask import Flask, request, redirect, url_for, render_template_string, flash
-import mysql.connector
+from flask import Flask, render_template, request, redirect, url_for, flash
 from mysql.connector import Error
+from dotenv import load_dotenv
+
+from db import get_conn, transaksi
+from validators import ambil_input_buku, validasi_buku, tuple_buku, validasi_peminjaman
+
+load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "ubah-kunci-rahasia-lokal")
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev-secret-key")
 
-def koneksi():
-    return mysql.connector.connect(host=os.getenv("DB_HOST","localhost"), user=os.getenv("DB_USER","root"), password=os.getenv("DB_PASS",""), database=os.getenv("DB_NAME","db_perpustakaan"))
-
-LAYOUT = """<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{{ title }}</title><style>body{font:15px Arial;margin:35px auto;max-width:1050px;padding:0 18px;color:#243247}nav a,button,.btn{background:#245b80;color:white;padding:9px 13px;text-decoration:none;border:0;border-radius:5px;margin-right:6px}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{border:1px solid #ccd5df;padding:9px;text-align:left}th{background:#eaf1f6}input{padding:9px;margin:5px 0;width:95%;max-width:450px} .msg{background:#eef7e9;padding:10px}</style></head><body><h1>Sistem Informasi Perpustakaan</h1><nav><a href='/'>Data Buku</a><a href='/peminjaman'>Peminjaman</a></nav>{% with messages=get_flashed_messages() %}{% for m in messages %}<p class='msg'>{{m}}</p>{% endfor %}{% endwith %}{{ body|safe }}</body></html>"""
-
-def halaman(title, body, **data):
-    # Render isi halaman terlebih dahulu agar perulangan dan variabel Jinja
-    # di dalam tabel/form benar-benar diproses sebelum dimasukkan ke layout.
-    isi = render_template_string(body, **data)
-    return render_template_string(LAYOUT, title=title, body=isi)
 
 @app.route("/")
 def index():
-    q=request.args.get("q","")
-    db=koneksi(); cur=db.cursor(dictionary=True)
-    cur.execute("SELECT * FROM buku WHERE judul LIKE %s OR pengarang LIKE %s ORDER BY id_buku", (f"%{q}%",f"%{q}%"))
-    rows=cur.fetchall(); cur.close(); db.close()
-    body="""<h2>Daftar Buku</h2><form><input name='q' placeholder='Cari judul atau pengarang'><button>Cari</button></form><p><a class='btn' href='/buku/tambah'>Tambah Buku</a></p><table><tr><th>ID</th><th>Judul</th><th>Pengarang</th><th>Penerbit</th><th>Tahun</th><th>Stok</th><th>Aksi</th></tr>{% for b in rows %}<tr><td>{{b.id_buku}}</td><td>{{b.judul}}</td><td>{{b.pengarang}}</td><td>{{b.penerbit or '-'}}</td><td>{{b.tahun_terbit or '-'}}</td><td>{{b.stok}}</td><td><a href='/buku/edit/{{b.id_buku}}'>Edit</a> | <a href='/buku/hapus/{{b.id_buku}}' onclick=\"return confirm('Hapus buku?')\">Hapus</a></td></tr>{% endfor %}</table>"""
-    return halaman("Data Buku",body,rows=rows)
+    return redirect(url_for("buku_index"))
 
-FORM="""<h2>{{heading}}</h2><form method='post'><label>ID Buku</label><br><input name='id_buku' value='{{b.id_buku if b else ""}}' {% if b %}readonly{% endif %} required><br><label>Judul</label><br><input name='judul' value='{{b.judul if b else ""}}' required><br><label>Pengarang</label><br><input name='pengarang' value='{{b.pengarang if b else ""}}' required><br><label>Penerbit</label><br><input name='penerbit' value='{{b.penerbit if b else ""}}'><br><label>Tahun terbit</label><br><input type='number' name='tahun_terbit' value='{{b.tahun_terbit if b else ""}}'><br><label>Stok</label><br><input type='number' min='0' name='stok' value='{{b.stok if b else 0}}' required><br><button>Simpan</button> <a href='/'>Batal</a></form>"""
 
-@app.route("/buku/tambah", methods=["GET","POST"])
-@app.route("/buku/edit/<id_buku>", methods=["GET","POST"])
-def form_buku(id_buku=None):
-    db=koneksi(); cur=db.cursor(dictionary=True); b=None
-    if id_buku: cur.execute("SELECT * FROM buku WHERE id_buku=%s",(id_buku,)); b=cur.fetchone()
-    if request.method=="POST":
-        d=(request.form["id_buku"].strip().upper(),request.form["judul"].strip(),request.form["pengarang"].strip(),request.form.get("penerbit"),request.form.get("tahun_terbit") or None,int(request.form["stok"]))
-        try:
-            if id_buku: cur.execute("UPDATE buku SET judul=%s,pengarang=%s,penerbit=%s,tahun_terbit=%s,stok=%s WHERE id_buku=%s",d[1:]+(id_buku,))
-            else: cur.execute("INSERT INTO buku VALUES (%s,%s,%s,%s,%s,%s)",d)
-            db.commit(); flash("Data buku berhasil disimpan."); return redirect(url_for("index"))
-        except Error as e: db.rollback(); flash(f"Data belum tersimpan: {e}")
-    cur.close(); db.close()
-    return halaman("Form Buku",FORM,heading="Ubah Buku" if id_buku else "Tambah Buku",b=b)
+# ==================== MODUL BUKU ====================
 
-@app.route("/buku/hapus/<id_buku>")
-def hapus_buku(id_buku):
-    db=koneksi(); cur=db.cursor()
-    try: cur.execute("DELETE FROM buku WHERE id_buku=%s",(id_buku,)); db.commit(); flash("Data buku dihapus.")
-    except Error: db.rollback(); flash("Buku tidak dapat dihapus karena masih memiliki transaksi peminjaman.")
-    cur.close(); db.close(); return redirect(url_for("index"))
+@app.route("/buku/")
+def buku_index():
+    q = (request.args.get("q") or "").strip()
+    conn = get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        if q:
+            like = f"%{q}%"
+            cur.execute(
+                "SELECT * FROM buku WHERE judul LIKE %s OR pengarang LIKE %s ORDER BY id_buku",
+                (like, like),
+            )
+        else:
+            cur.execute("SELECT * FROM buku ORDER BY id_buku")
+        daftar = cur.fetchall()
+    finally:
+        conn.close()
+    return render_template("buku/index.html", daftar=daftar, q=q)
 
-@app.route("/peminjaman")
-def peminjaman():
-    db=koneksi(); cur=db.cursor(dictionary=True)
-    cur.execute("SELECT p.*,a.nama,b.judul FROM peminjaman p JOIN anggota a ON a.id_anggota=p.id_anggota JOIN buku b ON b.id_buku=p.id_buku ORDER BY p.id_pinjam DESC")
-    rows=cur.fetchall(); cur.close(); db.close()
-    body="""<h2>Riwayat Peminjaman</h2><p><a class='btn' href='/peminjaman/tambah'>Catat Peminjaman</a></p><table><tr><th>ID</th><th>Anggota</th><th>Buku</th><th>Tanggal Pinjam</th><th>Tanggal Kembali</th><th>Status</th><th>Aksi</th></tr>{% for p in rows %}<tr><td>{{p.id_pinjam}}</td><td>{{p.nama}}</td><td>{{p.judul}}</td><td>{{p.tgl_pinjam}}</td><td>{{p.tgl_kembali or '-'}}</td><td>{{p.status}}</td><td>{% if p.status=='dipinjam' %}<a href='/peminjaman/kembali/{{p.id_pinjam}}'>Kembalikan</a>{% endif %}</td></tr>{% endfor %}</table>"""
-    return halaman("Peminjaman",body,rows=rows)
 
-@app.route("/peminjaman/tambah",methods=["GET","POST"])
-def tambah_pinjam():
-    db=koneksi(); cur=db.cursor(dictionary=True)
-    cur.execute("SELECT id_anggota,nama FROM anggota ORDER BY nama"); anggota=cur.fetchall()
-    cur.execute("SELECT id_buku,judul,stok FROM buku WHERE stok>0 ORDER BY judul"); buku=cur.fetchall()
-    if request.method=="POST":
-        try:
-            cur.execute("UPDATE buku SET stok=stok-1 WHERE id_buku=%s AND stok>0",(request.form["id_buku"],))
-            if cur.rowcount!=1: raise ValueError("Stok buku tidak tersedia.")
-            cur.execute("INSERT INTO peminjaman(id_anggota,id_buku,tgl_pinjam) VALUES(%s,%s,%s)",(request.form["id_anggota"],request.form["id_buku"],request.form["tgl_pinjam"]))
-            db.commit(); flash("Peminjaman berhasil dicatat."); return redirect(url_for("peminjaman"))
-        except Exception as e: db.rollback(); flash(str(e))
-    cur.close(); db.close()
-    body="""<h2>Catat Peminjaman</h2><form method='post'>Anggota<br><select name='id_anggota'>{% for a in anggota %}<option value='{{a.id_anggota}}'>{{a.nama}} ({{a.id_anggota}})</option>{% endfor %}</select><br>Buku<br><select name='id_buku'>{% for b in buku %}<option value='{{b.id_buku}}'>{{b.judul}} - stok {{b.stok}}</option>{% endfor %}</select><br>Tanggal pinjam<br><input type='date' name='tgl_pinjam' value='{{today}}' required><br><button>Simpan</button></form>"""
-    return halaman("Tambah Peminjaman",body,anggota=anggota,buku=buku,today=date.today().isoformat())
+@app.route("/buku/tambah", methods=["GET", "POST"])
+def buku_tambah():
+    buku = {"id_buku": "", "judul": "", "pengarang": "", "penerbit": "", "tahun_terbit": "", "stok": "0"}
+    errors = []
 
-@app.route("/peminjaman/kembali/<int:id_pinjam>")
-def kembali(id_pinjam):
-    db=koneksi(); cur=db.cursor()
-    cur.execute("SELECT id_buku FROM peminjaman WHERE id_pinjam=%s AND status='dipinjam'",(id_pinjam,)); row=cur.fetchone()
-    if row:
-        cur.execute("UPDATE peminjaman SET status='kembali',tgl_kembali=%s WHERE id_pinjam=%s",(date.today(),id_pinjam))
-        cur.execute("UPDATE buku SET stok=stok+1 WHERE id_buku=%s",(row[0],)); db.commit(); flash("Buku berhasil dikembalikan.")
-    cur.close(); db.close(); return redirect(url_for("peminjaman"))
+    if request.method == "POST":
+        buku = ambil_input_buku(request.form)
+        errors = validasi_buku(buku)
+        if not errors:
+            conn = get_conn()
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    "INSERT INTO buku (id_buku, judul, pengarang, penerbit, tahun_terbit, stok) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    tuple_buku(buku, sertakan_id=True),
+                )
+                flash("Buku berhasil ditambahkan.", "success")
+                return redirect(url_for("buku_index"))
+            except Error as e:
+                if e.errno == 1062:
+                    errors.append("ID buku sudah digunakan.")
+                else:
+                    raise
+            finally:
+                conn.close()
 
-if __name__=="__main__": app.run(debug=True)
+    return render_template("buku/form.html", buku=buku, errors=errors, mode="tambah")
+
+
+@app.route("/buku/<id_buku>/edit", methods=["GET", "POST"])
+def buku_edit(id_buku):
+    conn = get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT * FROM buku WHERE id_buku = %s", (id_buku,))
+        buku = cur.fetchone()
+    finally:
+        conn.close()
+
+    if not buku:
+        flash("Buku tidak ditemukan.", "warning")
+        return redirect(url_for("buku_index"))
+
+    buku = {k: ("" if v is None else str(v)) for k, v in buku.items()}
+    errors = []
+
+    if request.method == "POST":
+        buku = ambil_input_buku(request.form)
+        buku["id_buku"] = id_buku
+        errors = validasi_buku(buku)
+        if not errors:
+            conn = get_conn()
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    "UPDATE buku SET judul=%s, pengarang=%s, penerbit=%s, tahun_terbit=%s, stok=%s "
+                    "WHERE id_buku=%s",
+                    tuple_buku(buku, sertakan_id=False),
+                )
+                flash("Data buku berhasil diperbarui.", "success")
+                return redirect(url_for("buku_index"))
+            finally:
+                conn.close()
+
+    return render_template("buku/form.html", buku=buku, errors=errors, mode="edit")
+
+
+@app.route("/buku/<id_buku>/hapus", methods=["POST"])
+def buku_hapus(id_buku):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM buku WHERE id_buku = %s", (id_buku,))
+        if cur.rowcount > 0:
+            flash(f"Buku {id_buku} berhasil dihapus.", "success")
+        else:
+            flash("Buku tidak ditemukan.", "warning")
+    except Error as e:
+        if e.errno == 1451:
+            flash("Buku tidak dapat dihapus karena memiliki riwayat peminjaman.", "danger")
+        else:
+            raise
+    finally:
+        conn.close()
+    return redirect(url_for("buku_index"))
+
+
+# ==================== MODUL PEMINJAMAN ====================
+
+@app.route("/peminjaman/")
+def peminjaman_index():
+    status = request.args.get("status", "")
+    sql = """
+        SELECT p.id_pinjam, a.nama, b.judul, p.tgl_pinjam, p.tgl_kembali, p.status,
+               CASE WHEN p.status = 'dipinjam'
+                    THEN GREATEST(DATEDIFF(CURDATE(), p.tgl_pinjam) - 7, 0)
+                    ELSE 0 END AS hari_terlambat
+        FROM peminjaman p
+        INNER JOIN anggota a ON a.id_anggota = p.id_anggota
+        INNER JOIN buku b    ON b.id_buku    = p.id_buku
+    """
+    params = []
+    if status in ("dipinjam", "kembali"):
+        sql += " WHERE p.status = %s"
+        params.append(status)
+    sql += " ORDER BY p.tgl_pinjam DESC, p.id_pinjam DESC"
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(sql, tuple(params))
+        daftar = cur.fetchall()
+    finally:
+        conn.close()
+
+    return render_template("peminjaman/index.html", daftar=daftar, status=status)
+
+
+@app.route("/peminjaman/tambah", methods=["GET", "POST"])
+def peminjaman_tambah():
+    data = {"id_anggota": "", "id_buku": "", "tgl_pinjam": date.today().isoformat()}
+    errors = []
+
+    if request.method == "POST":
+        data, errors = validasi_peminjaman(request.form)
+        if not errors:
+            try:
+                with transaksi() as conn:
+                    cur = conn.cursor()
+                    cur.execute("SELECT stok FROM buku WHERE id_buku = %s FOR UPDATE", (data["id_buku"],))
+                    row = cur.fetchone()
+                    if not row or row[0] < 1:
+                        raise ValueError("Stok buku habis atau buku tidak ditemukan.")
+
+                    cur.execute(
+                        "INSERT INTO peminjaman (id_anggota, id_buku, tgl_pinjam, status) "
+                        "VALUES (%s, %s, %s, 'dipinjam')",
+                        (data["id_anggota"], data["id_buku"], data["tgl_pinjam"]),
+                    )
+                    cur.execute("UPDATE buku SET stok = stok - 1 WHERE id_buku = %s", (data["id_buku"],))
+
+                flash("Peminjaman berhasil dicatat.", "success")
+                return redirect(url_for("peminjaman_index"))
+            except ValueError as e:
+                errors.append(str(e))
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id_anggota, nama FROM anggota ORDER BY id_anggota")
+        anggota = cur.fetchall()
+        cur.execute("SELECT id_buku, judul, stok FROM buku WHERE stok > 0 ORDER BY judul")
+        buku = cur.fetchall()
+    finally:
+        conn.close()
+
+    return render_template("peminjaman/tambah.html", data=data, errors=errors, anggota=anggota, buku=buku)
+
+
+@app.route("/peminjaman/<int:id_pinjam>/kembalikan", methods=["POST"])
+def peminjaman_kembalikan(id_pinjam):
+    try:
+        with transaksi() as conn:
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT id_buku, status FROM peminjaman WHERE id_pinjam = %s FOR UPDATE", (id_pinjam,))
+            p = cur.fetchone()
+            if not p or p["status"] != "dipinjam":
+                raise ValueError("Transaksi tidak ditemukan atau sudah dikembalikan.")
+
+            cur.execute(
+                "UPDATE peminjaman SET status = 'kembali', tgl_kembali = CURDATE() WHERE id_pinjam = %s",
+                (id_pinjam,),
+            )
+            cur.execute("UPDATE buku SET stok = stok + 1 WHERE id_buku = %s", (p["id_buku"],))
+
+        flash("Buku berhasil dikembalikan.", "success")
+    except ValueError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("peminjaman_index"))
+
+
+@app.route("/peminjaman/<int:id_pinjam>/hapus", methods=["POST"])
+def peminjaman_hapus(id_pinjam):
+    try:
+        with transaksi() as conn:
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT id_buku, status FROM peminjaman WHERE id_pinjam = %s FOR UPDATE", (id_pinjam,))
+            p = cur.fetchone()
+            if not p:
+                raise ValueError("Transaksi tidak ditemukan.")
+
+            if p["status"] == "dipinjam":
+                cur.execute("UPDATE buku SET stok = stok + 1 WHERE id_buku = %s", (p["id_buku"],))
+            cur.execute("DELETE FROM peminjaman WHERE id_pinjam = %s", (id_pinjam,))
+
+        flash("Transaksi berhasil dihapus.", "success")
+    except ValueError as e:
+        flash(str(e), "danger")
+    return redirect(url_for("peminjaman_index"))
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)
