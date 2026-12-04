@@ -14,7 +14,10 @@ def koneksi():
 LAYOUT = """<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{{ title }}</title><style>body{font:15px Arial;margin:35px auto;max-width:1050px;padding:0 18px;color:#243247}nav a,button,.btn{background:#245b80;color:white;padding:9px 13px;text-decoration:none;border:0;border-radius:5px;margin-right:6px}table{border-collapse:collapse;width:100%;margin-top:18px}td,th{border:1px solid #ccd5df;padding:9px;text-align:left}th{background:#eaf1f6}input{padding:9px;margin:5px 0;width:95%;max-width:450px} .msg{background:#eef7e9;padding:10px}</style></head><body><h1>Sistem Informasi Perpustakaan</h1><nav><a href='/'>Data Buku</a><a href='/peminjaman'>Peminjaman</a></nav>{% with messages=get_flashed_messages() %}{% for m in messages %}<p class='msg'>{{m}}</p>{% endfor %}{% endwith %}{{ body|safe }}</body></html>"""
 
 def halaman(title, body, **data):
-    return render_template_string(LAYOUT.replace("{{ body|safe }}", body), title=title, **data)
+    # Render isi halaman terlebih dahulu agar perulangan dan variabel Jinja
+    # di dalam tabel/form benar-benar diproses sebelum dimasukkan ke layout.
+    isi = render_template_string(body, **data)
+    return render_template_string(LAYOUT, title=title, body=isi)
 
 @app.route("/")
 def index():
