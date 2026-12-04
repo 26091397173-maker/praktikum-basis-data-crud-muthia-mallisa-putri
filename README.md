@@ -4,37 +4,57 @@
 **NIM:** 26091397173  
 **Kelas:** 2026E
 
-Repository ini berisi implementasi sistem informasi perpustakaan dengan operasi **Create, Read, Update, Delete (CRUD)** serta pencatatan peminjaman dan pengembalian buku. Struktur dibuat dalam tiga pendekatan teknologi, dengan susunan dan penjelasan yang ditulis ulang untuk repository ini.
+## Deskripsi Proyek
+Proyek ini mengembangkan contoh sistem informasi perpustakaan untuk mengelola koleksi buku dan aktivitas peminjaman. Data disimpan dalam MySQL, sedangkan proses pengelolaan dibuat dalam tiga versi aplikasi: PHP, Python Flask, dan JavaScript menggunakan Node.js/Express. Ketiga versi memiliki kebutuhan fungsi yang sama, tetapi cara menangani request dan mengakses database disesuaikan dengan teknologi yang digunakan.
 
-## Struktur proyek
-- `db_perpustakaan.sql` — pembuatan database, tabel, relasi, dan data contoh.
-- `perpus-php/` — aplikasi PHP menggunakan PDO.
-- `perpus-flask/` — aplikasi Python Flask.
-- `perpus-js/` — aplikasi Node.js dan Express.
-- `docs/ANALISIS-AUTENTIKASI.md` — catatan analisis autentikasi dan perbedaannya dengan pesan session/flash.
+## Tujuan
+- Mempraktikkan operasi CRUD pada data buku.
+- Menghubungkan tabel melalui primary key dan foreign key.
+- Menggunakan query terparameter untuk memproses input.
+- Mengelola peminjaman dan pengembalian dengan memperhatikan jumlah stok.
+- Membandingkan penerapan fungsi basis data pada tiga lingkungan pemrograman.
+
+## Susunan Folder
+- `db_perpustakaan.sql` — membuat database, tabel, relasi, dan data awal.
+- `perpus-php/` — versi PHP yang memproses formulir dan query MySQL dari sisi server.
+- `perpus-flask/` — versi Python Flask; setiap URL diarahkan ke fungsi route yang memproses request dan hasil query.
+- `perpus-js/` — versi Node.js/Express; route menerima request dan mengakses MySQL menggunakan library mysql2 secara asynchronous.
+- `docs/` — berisi penjelasan alur kerja dan catatan analisis fitur.
+- `screenshot/referensi-rizky/` — berisi gambar dari repository Rizky sebagai bahan referensi, bukan bukti pengujian aplikasi milik repository ini.
+
+## Struktur Database
+Database `db_perpustakaan` menggunakan tiga tabel utama:
+1. **anggota** menyimpan identitas peminjam.
+2. **buku** menyimpan informasi koleksi, seperti judul, pengarang, penerbit, tahun terbit, dan stok.
+3. **peminjaman** mencatat anggota yang meminjam buku, tanggal transaksi, dan status pengembalian.
+
+Tabel peminjaman memiliki hubungan ke tabel anggota dan buku melalui foreign key. Hubungan ini memungkinkan riwayat transaksi ditampilkan bersama nama anggota dan judul buku, sekaligus menjaga agar referensi data tetap konsisten.
 
 ## Fitur
-1. Menampilkan dan mencari data buku.
-2. Menambahkan, mengubah, dan menghapus buku.
-3. Mencatat peminjaman berdasarkan anggota dan buku.
-4. Mengurangi stok ketika buku dipinjam.
-5. Mencatat pengembalian dan menambah stok kembali.
-6. Menampilkan riwayat transaksi.
+1. **Menampilkan data:** mengambil daftar buku dan riwayat peminjaman dari database.
+2. **Pencarian:** menyaring buku berdasarkan judul atau pengarang.
+3. **Menambah data:** menyimpan koleksi buku baru dan transaksi peminjaman.
+4. **Mengubah data:** memperbarui informasi buku yang sudah tersimpan.
+5. **Menghapus data:** menghapus buku dengan tetap mengikuti aturan relasi database.
+6. **Pengelolaan stok:** mengurangi stok saat peminjaman berhasil dan menambahnya kembali ketika buku dikembalikan.
 
-## Persiapan database
-1. Jalankan MySQL melalui XAMPP atau layanan MySQL lain.
-2. Import file `db_perpustakaan.sql` melalui phpMyAdmin atau terminal MySQL.
-3. Database yang dibuat bernama `db_perpustakaan`.
-4. Jika konfigurasi lokal berbeda, atur variabel `DB_HOST`, `DB_NAME`, `DB_USER`, dan `DB_PASS`.
+## Alur Kerja
+Ketika halaman daftar buku dibuka, aplikasi mengambil isi tabel buku lalu menyajikannya dalam bentuk tabel. Jika pencarian digunakan, kata kunci membatasi data yang ditampilkan. Data dari formulir tambah atau ubah diteruskan ke bagian server untuk disimpan ke MySQL. Pada peminjaman, ketersediaan stok diperiksa sebelum transaksi dicatat. Pengembalian mengubah status transaksi dan memulihkan jumlah stok.
 
-## Menjalankan aplikasi
+## Menjalankan Aplikasi
+1. Aktifkan MySQL, misalnya melalui XAMPP.
+2. Import `db_perpustakaan.sql` melalui phpMyAdmin atau terminal MySQL.
+3. Pastikan database bernama `db_perpustakaan`.
+4. Sesuaikan `DB_HOST`, `DB_NAME`, `DB_USER`, dan `DB_PASS` jika pengaturan MySQL lokal berbeda.
+
 ### PHP
-Letakkan folder `perpus-php` di dalam `htdocs`, lalu buka `http://localhost/perpus-php/`.
+Simpan folder `perpus-php` di dalam `htdocs`, lalu akses `http://localhost/perpus-php/`.
 
 ### Flask
-Masuk ke folder `perpus-flask`, buat virtual environment, jalankan `pip install -r requirements.txt`, lalu `python app.py`. Aplikasi berjalan pada `http://127.0.0.1:5000`.
+Masuk ke folder `perpus-flask`, pasang dependensi dengan `pip install -r requirements.txt`, lalu jalankan `python app.py`. Alamat default: `http://127.0.0.1:5000`.
 
-### Node.js
-Masuk ke folder `perpus-js`, jalankan `npm install`, kemudian `npm start`. Aplikasi berjalan pada `http://localhost:3000`.
+### Node.js/Express
+Masuk ke folder `perpus-js`, jalankan `npm install`, kemudian `npm start`. Alamat default: `http://localhost:3000`.
 
-> Catatan: jalankan satu implementasi pada satu waktu dan pastikan MySQL aktif. Kredensial database disesuaikan dengan konfigurasi komputer masing-masing. File ini merupakan source code; bukti tangkapan layar hasil pengujian perlu diambil setelah aplikasi dijalankan di lingkungan lokal.
+## Catatan Pengujian
+Source code sudah disusun di repository, tetapi gambar dalam folder referensi berasal dari repository Rizky. Untuk dijadikan bukti pengujian pribadi, aplikasi perlu dijalankan pada komputer sendiri dan screenshot diambil dari hasil percobaan tersebut.
