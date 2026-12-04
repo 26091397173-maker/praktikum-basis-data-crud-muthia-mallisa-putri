@@ -1,21 +1,53 @@
-// Sistem Perpustakaan - implementasi Node.js dan Express
 import express from 'express';
-import mysql from 'mysql2/promise';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+
+import bukuRouter from './routes/buku.js';
+import peminjamanRouter from './routes/peminjaman.js';
+
 dotenv.config();
-const app=express();
-app.use(express.urlencoded({extended:true}));
-const db=mysql.createPool({host:process.env.DB_HOST||'localhost',user:process.env.DB_USER||'root',password:process.env.DB_PASS||'',database:process.env.DB_NAME||'db_perpustakaan',waitForConnections:true,connectionLimit:5});
-const shell=(title,content)=>`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{font:15px Arial;max-width:1000px;margin:35px auto;padding:0 16px;color:#243247}a,button{background:#245b80;color:white;padding:8px 12px;border:0;border-radius:4px;text-decoration:none;margin-right:5px}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #ccd5df;padding:9px;text-align:left}th{background:#eaf1f6}input,select{padding:9px;margin:7px 0;max-width:420px;width:95%}</style><h1>Sistem Informasi Perpustakaan</h1><p><a href="/">Data Buku</a><a href="/peminjaman">Peminjaman</a></p>${content}</html>`;
-app.get('/',async(req,res)=>{try{const [rows]=await db.execute('SELECT * FROM buku WHERE judul LIKE ? OR pengarang LIKE ? ORDER BY id_buku',[`%${req.query.q||''}%`,`%${req.query.q||''}%`]);res.send(shell('Data Buku',`<h2>Daftar Buku</h2><form><input name="q" placeholder="Cari buku"><button>Cari</button></form><p><a href="/buku/tambah">Tambah Buku</a></p><table><tr><th>ID</th><th>Judul</th><th>Pengarang</th><th>Penerbit</th><th>Tahun</th><th>Stok</th><th>Aksi</th></tr>${rows.map(b=>`<tr><td>${b.id_buku}</td><td>${b.judul}</td><td>${b.pengarang}</td><td>${b.penerbit||'-'}</td><td>${b.tahun_terbit||'-'}</td><td>${b.stok}</td><td><a href="/buku/edit/${b.id_buku}">Edit</a><form style="display:inline" method="post" action="/buku/hapus/${b.id_buku}"><button>Hapus</button></form></td></tr>`).join('')}</table>`));}catch(e){res.status(500).send(shell('Kesalahan',e.message));}});
-app.get('/buku/tambah',(_,res)=>res.send(shell('Tambah Buku',form())));
-app.post('/buku/tambah',async(req,res)=>{try{const d=req.body;await db.execute('INSERT INTO buku VALUES(?,?,?,?,?,?)',[d.id_buku,d.judul,d.pengarang,d.penerbit||null,d.tahun_terbit||null,Number(d.stok)]);res.redirect('/');}catch(e){res.status(400).send(shell('Gagal',e.message));}});
-app.get('/buku/edit/:id',async(req,res)=>{const [r]=await db.execute('SELECT * FROM buku WHERE id_buku=?',[req.params.id]);if(!r.length)return res.redirect('/');res.send(shell('Edit Buku',form(r[0],true)));});
-app.post('/buku/edit/:id',async(req,res)=>{const d=req.body;try{await db.execute('UPDATE buku SET judul=?,pengarang=?,penerbit=?,tahun_terbit=?,stok=? WHERE id_buku=?',[d.judul,d.pengarang,d.penerbit||null,d.tahun_terbit||null,Number(d.stok),req.params.id]);res.redirect('/');}catch(e){res.status(400).send(shell('Gagal',e.message));}});
-app.post('/buku/hapus/:id',async(req,res)=>{try{await db.execute('DELETE FROM buku WHERE id_buku=?',[req.params.id]);res.redirect('/');}catch(e){res.status(400).send(shell('Tidak dapat menghapus', 'Buku masih terhubung dengan transaksi peminjaman.'));}});
-function form(b={},edit=false){return `<h2>${edit?'Ubah':'Tambah'} Buku</h2><form method="post"><label>ID Buku</label><br><input name="id_buku" value="${b.id_buku||''}" ${edit?'readonly':''} required><br><label>Judul</label><br><input name="judul" value="${b.judul||''}" required><br><label>Pengarang</label><br><input name="pengarang" value="${b.pengarang||''}" required><br><label>Penerbit</label><br><input name="penerbit" value="${b.penerbit||''}"><br><label>Tahun</label><br><input type="number" name="tahun_terbit" value="${b.tahun_terbit||''}"><br><label>Stok</label><br><input type="number" min="0" name="stok" value="${b.stok??0}" required><br><button>Simpan</button></form>`;}
-app.get('/peminjaman',async(_,res)=>{const [r]=await db.execute('SELECT p.*,a.nama,b.judul FROM peminjaman p JOIN anggota a ON a.id_anggota=p.id_anggota JOIN buku b ON b.id_buku=p.id_buku ORDER BY p.id_pinjam DESC');res.send(shell('Peminjaman',`<h2>Riwayat Peminjaman</h2><p><a href="/peminjaman/tambah">Catat Peminjaman</a></p><table><tr><th>ID</th><th>Anggota</th><th>Buku</th><th>Pinjam</th><th>Kembali</th><th>Status</th><th>Aksi</th></tr>${r.map(p=>`<tr><td>${p.id_pinjam}</td><td>${p.nama}</td><td>${p.judul}</td><td>${p.tgl_pinjam.toISOString().slice(0,10)}</td><td>${p.tgl_kembali?p.tgl_kembali.toISOString().slice(0,10):'-'}</td><td>${p.status}</td><td>${p.status==='dipinjam'?'<form method="post" action="/peminjaman/kembali/'+p.id_pinjam+'"><button>Kembalikan</button></form>':''}</td></tr>`).join('')}</table>`));});
-app.get('/peminjaman/tambah',async(_,res)=>{const [a]=await db.execute('SELECT * FROM anggota');const [b]=await db.execute('SELECT * FROM buku WHERE stok>0');res.send(shell('Tambah Peminjaman',`<h2>Catat Peminjaman</h2><form method="post"><label>Anggota</label><br><select name="id_anggota">${a.map(x=>`<option value="${x.id_anggota}">${x.nama}</option>`).join('')}</select><br><label>Buku</label><br><select name="id_buku">${b.map(x=>`<option value="${x.id_buku}">${x.judul} (stok ${x.stok})</option>`).join('')}</select><br><label>Tanggal pinjam</label><br><input type="date" name="tgl_pinjam" value="${new Date().toISOString().slice(0,10)}" required><br><button>Simpan</button></form>`));});
-app.post('/peminjaman/tambah',async(req,res)=>{const c=await db.getConnection();try{await c.beginTransaction();const [u]=await c.execute('UPDATE buku SET stok=stok-1 WHERE id_buku=? AND stok>0',[req.body.id_buku]);if(!u.affectedRows)throw Error('Stok buku tidak tersedia');await c.execute('INSERT INTO peminjaman(id_anggota,id_buku,tgl_pinjam) VALUES(?,?,?)',[req.body.id_anggota,req.body.id_buku,req.body.tgl_pinjam]);await c.commit();res.redirect('/peminjaman');}catch(e){await c.rollback();res.status(400).send(shell('Gagal',e.message));}finally{c.release();}});
-app.post('/peminjaman/kembali/:id',async(req,res)=>{const c=await db.getConnection();try{await c.beginTransaction();const [r]=await c.execute("SELECT id_buku FROM peminjaman WHERE id_pinjam=? AND status='dipinjam' FOR UPDATE",[req.params.id]);if(r.length){await c.execute("UPDATE peminjaman SET status='kembali',tgl_kembali=CURDATE() WHERE id_pinjam=?",[req.params.id]);await c.execute('UPDATE buku SET stok=stok+1 WHERE id_buku=?',[r[0].id_buku]);}await c.commit();res.redirect('/peminjaman');}catch(e){await c.rollback();res.status(500).send(e.message);}finally{c.release();}});
-const port=process.env.PORT||3000;app.listen(port,()=>console.log(`Server berjalan di http://localhost:${port}`));
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Flash message ringan berbasis cookie (tanpa dependensi tambahan)
+app.use((req, res, next) => {
+  const rawCookie = req.headers.cookie || '';
+  const match = rawCookie.split('; ').find((c) => c.startsWith('flash='));
+  let flashData = null;
+  if (match) {
+    try {
+      flashData = JSON.parse(decodeURIComponent(match.split('=')[1]));
+    } catch {}
+    res.setHeader('Set-Cookie', 'flash=; Path=/; Max-Age=0');
+  }
+  res.locals.flash = flashData;
+  req.flash = (type, message) => {
+    const payload = encodeURIComponent(JSON.stringify({ type, message }));
+    res.setHeader('Set-Cookie', `flash=${payload}; Path=/; HttpOnly`);
+  };
+  next();
+});
+
+app.get('/', (req, res) => res.redirect('/buku'));
+app.use('/buku', bukuRouter);
+app.use('/peminjaman', peminjamanRouter);
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).send(`<pre>Terjadi kesalahan server:\n${err.message}</pre>`);
+});
+
+app.listen(PORT, () => {
+  console.log(`Server Perpustakaan (Node.js) berjalan di http://localhost:${PORT}`);
+});
