@@ -1,68 +1,40 @@
-# Analisis Autentikasi Repository
+# Analisis Autentikasi pada Aplikasi Perpustakaan
 
-## 1. Ruang Lingkup Pemeriksaan
+## 1. Tujuan Pemeriksaan
+Bagian ini membahas apakah aplikasi perpustakaan telah menyediakan mekanisme untuk mengenali pengguna dan membatasi akses. Pemeriksaan difokuskan pada source code PHP, Flask, Node.js/Express, serta struktur database yang tersedia.
 
-Repository ini diperiksa pada branch `main`. Pada saat analisis dilakukan, isi repository hanya terdiri dari `README.md`. Belum terdapat source code aplikasi, folder backend/frontend, konfigurasi database, maupun file autentikasi.
+## 2. Hasil Pemeriksaan
+Fungsi utama yang tampak pada aplikasi adalah pengelolaan data buku dan transaksi peminjaman/pengembalian. Pada file aplikasi yang diperiksa belum ditemukan form login, proses pemeriksaan username dan password, tabel akun pengguna, penerbitan token, maupun middleware yang membatasi akses berdasarkan identitas pengguna.
 
-Karena itu, analisis ini **tidak menyatakan bahwa aplikasi sudah memiliki sistem login**. Kesimpulan yang dapat dipastikan dari isi repository saat ini adalah autentikasi belum dapat ditemukan atau diverifikasi karena kode aplikasinya belum diunggah.
-
-## 2. Komponen Autentikasi
-
-| Komponen | Kondisi pada repository ini |
+| Komponen | Hasil pemeriksaan |
 |---|---|
-| Form login/register | Belum tersedia |
-| Backend untuk memeriksa username dan password | Belum tersedia |
-| Tabel pengguna (users) | Belum ada file skema database yang dapat diperiksa |
-| Password hashing | Belum dapat diverifikasi |
-| Session atau cookie autentikasi | Belum tersedia |
-| Token akses (misalnya JWT) | Belum tersedia |
-| Middleware/route protection | Belum tersedia |
-| Logout | Belum tersedia |
+| Form login/register | Belum ditemukan pada file aplikasi yang diperiksa |
+| Pemeriksaan akun pengguna | Belum ditemukan |
+| Penyimpanan password dalam bentuk hash | Belum ditemukan implementasi akun/password |
+| Session atau token login | Belum ditemukan mekanisme autentikasi pengguna |
+| Notifikasi sementara | Fungsi flash pada Flask dipakai untuk pesan, bukan untuk memverifikasi identitas |
+| Koneksi MySQL | Dipakai aplikasi untuk mengakses database, bukan sebagai login pengguna aplikasi |
 
-Dengan demikian, belum ada komponen autentikasi yang bisa ditunjuk ke file atau fungsi tertentu di repository ini.
+## 3. Membedakan Autentikasi dan Koneksi Database
+Username dan password MySQL merupakan informasi yang digunakan program untuk terhubung ke server database. Data tersebut berbeda dari akun milik orang yang menggunakan aplikasi perpustakaan. Autentikasi aplikasi harus memeriksa identitas pengguna, sedangkan koneksi database memberi izin kepada program untuk membaca atau mengubah data MySQL.
 
-## 3. Alur Request Autentikasi
+Fungsi flash pada Flask hanya membantu menampilkan pemberitahuan, misalnya pesan bahwa data berhasil disimpan. Notifikasi tersebut tidak memeriksa identitas dan tidak membatasi akses halaman.
 
-Belum ada alur request autentikasi yang berjalan pada repository ini. Secara khusus, belum ditemukan endpoint login, proses validasi kredensial, pembuatan session/token, maupun pemeriksaan akses pada halaman yang dilindungi.
+## 4. Rancangan Jika Login Ditambahkan
+Langkah berikut merupakan usulan pengembangan, bukan fitur yang diklaim sudah berjalan:
+1. Pengguna memasukkan username/email dan password melalui halaman login.
+2. Backend mencari akun yang sesuai di tabel pengguna.
+3. Password yang dimasukkan diverifikasi terhadap hash yang tersimpan.
+4. Jika cocok, server membuat session aman atau menerbitkan token yang memiliki masa berlaku.
+5. Middleware memeriksa session/token sebelum mengizinkan akses ke halaman tertentu.
+6. Saat logout, session diakhiri atau token dicabut sesuai mekanisme yang dipilih.
 
-Jika fitur autentikasi ditambahkan kelak, alur yang disarankan adalah:
-
-1. Pengguna mengisi username/email dan password pada form login.
-2. Browser mengirim data login melalui HTTPS ke endpoint backend.
-3. Backend mencari akun berdasarkan username/email.
-4. Backend memverifikasi password dengan password hash yang tersimpan, bukan membandingkan password teks biasa.
-5. Jika valid, backend membuat session yang aman atau menerbitkan token dengan masa berlaku.
-6. Browser menyimpan session ID dalam cookie yang aman, atau aplikasi mengirim token pada request berikutnya sesuai rancangan autentikasi.
-7. Middleware memeriksa session/token sebelum mengizinkan akses ke halaman atau endpoint privat.
-8. Saat logout, session diakhiri atau token dicabut/dihentikan sesuai mekanisme yang digunakan.
-
-**Catatan:** langkah-langkah di atas adalah rancangan umum untuk pengembangan berikutnya, bukan fitur yang sudah berjalan di repository ini.
-
-## 4. Penanganan Kredensial dan Token
-
-Pada repository ini belum ditemukan kredensial pengguna maupun token autentikasi. Karena itu, belum ada bukti mengenai cara password disimpan, cara token dibuat, atau bagaimana token diverifikasi.
-
-Praktik yang disarankan apabila autentikasi dikembangkan:
-
-- Simpan password dalam bentuk hash menggunakan algoritma khusus password seperti Argon2id atau bcrypt; jangan menyimpan password asli.
-- Simpan konfigurasi rahasia seperti secret key dan kredensial database pada environment variables, bukan di source code yang dipublikasikan.
-- Gunakan HTTPS untuk mengirim kredensial.
-- Jika menggunakan session cookie, aktifkan atribut `HttpOnly`, `Secure`, dan `SameSite` yang sesuai.
-- Jika menggunakan token, tetapkan masa berlaku, validasi signature dan claims, serta mekanisme pencabutan/rotasi bila diperlukan.
-- Jangan menaruh password, API key, atau token rahasia di repository maupun log.
-
-## 5. Perbandingan dengan Repository Referensi
-
-Repository referensi yang diperiksa adalah [Alkyy4/praktikum-basis-data-crud](https://github.com/Alkyy4/praktikum-basis-data-crud). Pemeriksaan beberapa file menunjukkan bahwa repository referensi tersebut juga merupakan aplikasi CRUD perpustakaan, tetapi bagian yang diperiksa tidak menunjukkan autentikasi pengguna:
-
-- **Flask:** `perpus-flask/app.py` berisi route CRUD buku dan peminjaman. Tidak ditemukan route login atau pemeriksaan identitas pengguna. `app.secret_key` digunakan oleh Flask untuk fitur flash/session, bukan bukti bahwa login sudah tersedia.
-- **Node.js/Express:** `perpus-js/app.js` mengatur route buku dan peminjaman serta pesan flash melalui cookie. Cookie flash tersebut hanya menyimpan pesan sementara; itu bukan token login atau mekanisme otorisasi.
-- **PHP:** `perpus-php/includes/functions.php` memanggil `session_start()` dan memakai session untuk menyimpan pesan flash sementara. Tidak ditemukan proses login atau pemeriksaan hak akses pada file yang diperiksa. `config/config.php` mengatur koneksi database, bukan autentikasi pengguna.
-
-Jadi, session atau cookie yang dipakai untuk pesan flash tidak boleh disamakan dengan session/token autentikasi. Kredensial database juga berbeda dari kredensial akun pengguna aplikasi.
+## 5. Rekomendasi Keamanan
+- Simpan password sebagai hash menggunakan algoritma khusus password seperti Argon2id atau bcrypt.
+- Letakkan secret key dan kredensial database di environment variables, bukan di source code publik.
+- Gunakan HTTPS saat mengirim data login.
+- Jika menggunakan cookie session, atur atribut `HttpOnly`, `Secure`, dan `SameSite`.
+- Batasi akses berdasarkan peran jika aplikasi digunakan oleh petugas dan administrator.
 
 ## 6. Kesimpulan
-
-Berdasarkan file yang tersedia, repository milik Muthia saat ini belum berisi source code aplikasi dan belum mengimplementasikan autentikasi yang dapat dianalisis. Repository referensi juga memiliki fitur CRUD, tetapi file-file yang diperiksa tidak memperlihatkan fitur login atau token autentikasi; session/cookie yang ditemukan digunakan untuk pesan flash.
-
-Agar analisis autentikasi aktual dapat dilakukan, source code aplikasi dan skema database perlu diunggah terlebih dahulu. Setelah itu, komponen, alur request, serta pengelolaan kredensial/token dapat dijelaskan berdasarkan implementasi nyata, bukan asumsi.
+Dari source code yang diperiksa, aplikasi berfokus pada CRUD perpustakaan dan transaksi peminjaman. Implementasi autentikasi pengguna belum ditemukan. Koneksi MySQL dan notifikasi flash mempunyai tujuan yang berbeda dari proses login. Jika aplikasi membutuhkan akun dan pembagian hak akses, fitur autentikasi perlu ditambahkan sebagai bagian pengembangan tersendiri.
