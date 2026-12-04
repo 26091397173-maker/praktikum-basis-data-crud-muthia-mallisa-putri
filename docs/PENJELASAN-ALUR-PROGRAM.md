@@ -31,4 +31,4 @@ Transaksi yang masih berstatus dipinjam dapat diproses sebagai pengembalian. Sis
 Ketiganya mempunyai tujuan pengolahan data yang sama, tetapi struktur kode dan cara menangani request mengikuti karakteristik masing-masing framework.
 
 ## 9. Catatan
-Dokumen ini merupakan penjelasan atas struktur dan alur source code. Pengujian langsung tetap perlu dilakukan dengan menjalankan aplikasi bersama MySQL di komputer sendiri. Screenshot dari repository referensi tidak menggantikan bukti pengujian pribadi.
+Dokumen ini merupakan penjelasan atas struktur dan alur source code. Pengujian langsung tetap perlu dilakukan dengan menjalankan aplikasi bersama MySQL di komputer sendiri. Pengujian langsung tetap perlu didokumentasikan menggunakan hasil percobaan pada lingkungan sendiri.
